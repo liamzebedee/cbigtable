@@ -1,0 +1,326 @@
+syntax = "proto3";
+
+package bigtable;
+
+option go_package = "github.com/liamzebedee/cryptobigtable/proto";
+
+import "google/protobuf/timestamp.proto";
+
+// Bigtable service definition
+service BigtableService {
+    // Read operations
+    rpc ReadRow(ReadRowRequest) returns (ReadRowResponse);
+    rpc ScanRows(ScanRowsRequest) returns (stream ScanRowsResponse);
+    
+    // Write operations
+    rpc WriteRow(WriteRowRequest) returns (WriteRowResponse);
+    rpc WriteBatch(WriteBatchRequest) returns (WriteBatchResponse);
+    
+    // Admin operations
+    rpc CreateTable(CreateTableRequest) returns (CreateTableResponse);
+    rpc DeleteTable(DeleteTableRequest) returns (DeleteTableResponse);
+}
+
+// Master service for cluster coordination
+service MasterService {
+    // Tablet server registration
+    rpc RegisterTabletServer(RegisterTabletServerRequest) returns (RegisterTabletServerResponse);
+    rpc UnregisterTabletServer(UnregisterTabletServerRequest) returns (UnregisterTabletServerResponse);
+    
+    // Heartbeat for health monitoring
+    rpc SendHeartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+    
+    // Tablet location discovery
+    rpc GetTabletLocation(GetTabletLocationRequest) returns (GetTabletLocationResponse);
+    
+    // Admin operations
+    rpc GetClusterStatus(GetClusterStatusRequest) returns (GetClusterStatusResponse);
+    rpc TriggerLoadBalancing(TriggerLoadBalancingRequest) returns (TriggerLoadBalancingResponse);
+}
+
+// Tablet server service
+service TabletServerService {
+    // Data operations (called by clients via master routing)
+    rpc ReadRow(ReadRowRequest) returns (ReadRowResponse);
+    rpc ScanRows(ScanRowsRequest) returns (stream ScanRowsResponse);
+    rpc WriteRow(WriteRowRequest) returns (WriteRowResponse);
+    
+    // Admin operations (called by master)
+    rpc AssignTablet(AssignTabletRequest) returns (AssignTabletResponse);
+    rpc UnassignTablet(UnassignTabletRequest) returns (UnassignTabletResponse);
+    rpc SplitTablet(SplitTabletRequest) returns (SplitTabletResponse);
+    rpc GetTabletStats(GetTabletStatsRequest) returns (GetTabletStatsResponse);
+}
+
+// Core data structures
+message Cell {
+    bytes row_key = 1;
+    string column_family = 2;
+    bytes column_qualifier = 3;
+    int64 timestamp = 4;
+    bytes value = 5;
+    bool deleted = 6;
+}
+
+message Row {
+    bytes row_key = 1;
+    repeated Cell cells = 2;
+}
+
+message ColumnFamily {
+    string name = 1;
+    int32 max_versions = 2;
+    int64 ttl_seconds = 3;
+    CompressionType compression = 4;
+}
+
+message Table {
+    string name = 1;
+    repeated ColumnFamily column_families = 2;
+    bytes start_key = 3;
+    bytes end_key = 4;
+}
+
+// Tablet information
+message TabletInfo {
+    string tablet_id = 1;
+    string table_name = 2;
+    bytes start_key = 3;
+    bytes end_key = 4;
+    string server_id = 5;
+    int64 size_bytes = 6;
+    TabletStatus status = 7;
+    google.protobuf.Timestamp create_time = 8;
+    google.protobuf.Timestamp last_update = 9;
+    int64 access_count = 10;
+}
+
+message TabletServerInfo {
+    string server_id = 1;
+    string address = 2;
+    ServerStatus status = 3;
+    google.protobuf.Timestamp last_heartbeat = 4;
+    LoadStats load_stats = 5;
+    repeated string tablet_ids = 6;
+}
+
+message LoadStats {
+    string server_id = 1;
+    int32 tablet_count = 2;
+    int64 total_size_bytes = 3;
+    int64 total_requests = 4;
+    int64 total_access = 5;
+    double cpu_usage = 6;
+    double memory_usage = 7;
+}
+
+// Request/Response messages for BigtableService
+message ReadRowRequest {
+    string table_name = 1;
+    bytes row_key = 2;
+    repeated string column_families = 3;
+    repeated bytes column_qualifiers = 4;
+    int64 timestamp = 5;
+    int32 max_versions = 6;
+}
+
+message ReadRowResponse {
+    Row row = 1;
+    bool found = 2;
+}
+
+message ScanRowsRequest {
+    string table_name = 1;
+    bytes start_key = 2;
+    bytes end_key = 3;
+    repeated string column_families = 4;
+    int32 limit = 5;
+    int64 timestamp = 6;
+}
+
+message ScanRowsResponse {
+    Row row = 1;
+    bool has_more = 2;
+}
+
+message WriteRowRequest {
+    string table_name = 1;
+    bytes row_key = 2;
+    repeated Cell cells = 3;
+}
+
+message WriteRowResponse {
+    bool success = 1;
+    string error_message = 2;
+}
+
+message WriteBatchRequest {
+    string table_name = 1;
+    repeated WriteRowRequest writes = 2;
+}
+
+message WriteBatchResponse {
+    bool success = 1;
+    repeated string error_messages = 2;
+    int32 successful_writes = 3;
+}
+
+message CreateTableRequest {
+    Table table = 1;
+}
+
+message CreateTableResponse {
+    bool success = 1;
+    string error_message = 2;
+}
+
+message DeleteTableRequest {
+    string table_name = 1;
+}
+
+message DeleteTableResponse {
+    bool success = 1;
+    string error_message = 2;
+}
+
+// Request/Response messages for MasterService
+message RegisterTabletServerRequest {
+    string server_id = 1;
+    string address = 2;
+    int32 max_tablets = 3;
+}
+
+message RegisterTabletServerResponse {
+    bool success = 1;
+    string error_message = 2;
+}
+
+message UnregisterTabletServerRequest {
+    string server_id = 1;
+}
+
+message UnregisterTabletServerResponse {
+    bool success = 1;
+    string error_message = 2;
+}
+
+message HeartbeatRequest {
+    string server_id = 1;
+    LoadStats load_stats = 2;
+    repeated TabletInfo tablets = 3;
+}
+
+message HeartbeatResponse {
+    bool success = 1;
+    repeated TabletAssignment assignments = 2;
+    repeated string tablets_to_unload = 3;
+}
+
+message TabletAssignment {
+    string tablet_id = 1;
+    string table_name = 2;
+    bytes start_key = 3;
+    bytes end_key = 4;
+}
+
+message GetTabletLocationRequest {
+    string table_name = 1;
+    bytes row_key = 2;
+}
+
+message GetTabletLocationResponse {
+    string server_id = 1;
+    string server_address = 2;
+    string tablet_id = 3;
+    bool found = 4;
+}
+
+message GetClusterStatusRequest {
+    // Empty
+}
+
+message GetClusterStatusResponse {
+    string master_id = 1;
+    int32 tablet_count = 2;
+    int32 server_count = 3;
+    int32 active_servers = 4;
+    int64 total_size_bytes = 5;
+    repeated TabletServerInfo servers = 6;
+    repeated TabletInfo tablets = 7;
+}
+
+message TriggerLoadBalancingRequest {
+    // Empty
+}
+
+message TriggerLoadBalancingResponse {
+    bool success = 1;
+    string error_message = 2;
+}
+
+// Request/Response messages for TabletServerService
+message AssignTabletRequest {
+    string tablet_id = 1;
+    string table_name = 2;
+    bytes start_key = 3;
+    bytes end_key = 4;
+    string wal_path = 5;
+}
+
+message AssignTabletResponse {
+    bool success = 1;
+    string error_message = 2;
+}
+
+message UnassignTabletRequest {
+    string tablet_id = 1;
+}
+
+message UnassignTabletResponse {
+    bool success = 1;
+    string error_message = 2;
+}
+
+message SplitTabletRequest {
+    string tablet_id = 1;
+}
+
+message SplitTabletResponse {
+    bool success = 1;
+    string error_message = 2;
+    string left_tablet_id = 3;
+    string right_tablet_id = 4;
+    bytes split_key = 5;
+}
+
+message GetTabletStatsRequest {
+    // Empty - returns stats for all tablets on this server
+}
+
+message GetTabletStatsResponse {
+    repeated TabletInfo tablets = 1;
+    LoadStats server_stats = 2;
+}
+
+// Enums
+enum CompressionType {
+    COMPRESSION_NONE = 0;
+    COMPRESSION_SNAPPY = 1;
+    COMPRESSION_LZ4 = 2;
+    COMPRESSION_ZSTD = 3;
+}
+
+enum TabletStatus {
+    TABLET_STATUS_UNASSIGNED = 0;
+    TABLET_STATUS_ACTIVE = 1;
+    TABLET_STATUS_SPLITTING = 2;
+    TABLET_STATUS_MERGING = 3;
+    TABLET_STATUS_OFFLINE = 4;
+}
+
+enum ServerStatus {
+    SERVER_STATUS_UNKNOWN = 0;
+    SERVER_STATUS_ACTIVE = 1;
+    SERVER_STATUS_FAILED = 2;
+    SERVER_STATUS_DRAINING = 3;
+}

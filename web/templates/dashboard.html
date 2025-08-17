@@ -1,0 +1,230 @@
+{{template "layout.html" .}}
+
+{{define "content"}}
+<div class="dashboard">
+    <header class="page-header">
+        <h1><i class="fas fa-home"></i> Dashboard</h1>
+        <p class="subtitle">Real-time overview of your CryptoBigTable cluster</p>
+        <div class="last-updated">Last updated: {{.Timestamp}}</div>
+    </header>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon">
+                <i class="fas fa-server"></i>
+            </div>
+            <div class="stat-info">
+                <h3>{{.ClusterStatus.ServerCount}}</h3>
+                <p>Total Servers</p>
+                <small>{{.ClusterStatus.ActiveServers}} active</small>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">
+                <i class="fas fa-th"></i>
+            </div>
+            <div class="stat-info">
+                <h3>{{.ClusterStatus.TabletCount}}</h3>
+                <p>Total Tablets</p>
+                <small>Distributed storage</small>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">
+                <i class="fas fa-database"></i>
+            </div>
+            <div class="stat-info">
+                <h3 id="total-size">{{.ClusterStatus.TotalSizeBytes}}</h3>
+                <p>Total Data Size</p>
+                <small>Across all tablets</small>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">
+                <i class="fas fa-crown"></i>
+            </div>
+            <div class="stat-info">
+                <h3>{{.ClusterStatus.MasterId}}</h3>
+                <p>Master Server</p>
+                <small>Cluster coordinator</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-chart-area"></i> Cluster Health</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="healthChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-list"></i> Recent Activity</h2>
+            </div>
+            <div class="card-body">
+                <div id="activity-log">
+                    <div class="activity-item">
+                        <i class="fas fa-info-circle"></i>
+                        <span>Cluster initialized</span>
+                        <time>Just now</time>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-server"></i> Server Status</h2>
+            </div>
+            <div class="card-body">
+                <div class="server-list" id="server-list">
+                    {{range .ClusterStatus.Servers}}
+                    <div class="server-item">
+                        <div class="server-icon">
+                            <i class="fas fa-server"></i>
+                        </div>
+                        <div class="server-info">
+                            <strong>{{.ServerId}}</strong>
+                            <span class="server-status">{{.Status}}</span>
+                        </div>
+                    </div>
+                    {{else}}
+                    <div class="empty-state">
+                        <i class="fas fa-info-circle"></i>
+                        <p>No servers connected yet</p>
+                    </div>
+                    {{end}}
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-tools"></i> Quick Actions</h2>
+            </div>
+            <div class="card-body">
+                <div class="action-buttons">
+                    <button class="btn btn-primary" onclick="triggerRebalance()">
+                        <i class="fas fa-balance-scale"></i> Trigger Rebalance
+                    </button>
+                    <button class="btn btn-secondary" onclick="refreshData()">
+                        <i class="fas fa-sync"></i> Refresh Data
+                    </button>
+                    <a href="/data" class="btn btn-success">
+                        <i class="fas fa-plus"></i> Add Data
+                    </a>
+                    <a href="/monitor" class="btn btn-info">
+                        <i class="fas fa-eye"></i> Live Monitor
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Format bytes to human readable
+function formatBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+// Update total size display
+document.getElementById('total-size').textContent = formatBytes({{.ClusterStatus.TotalSizeBytes}});
+
+// Initialize health chart
+const healthCtx = document.getElementById('healthChart').getContext('2d');
+const healthChart = new Chart(healthCtx, {
+    type: 'line',
+    data: {
+        labels: ['5m ago', '4m ago', '3m ago', '2m ago', '1m ago', 'Now'],
+        datasets: [{
+            label: 'Active Servers',
+            data: [{{.ClusterStatus.ActiveServers}}, {{.ClusterStatus.ActiveServers}}, {{.ClusterStatus.ActiveServers}}, {{.ClusterStatus.ActiveServers}}, {{.ClusterStatus.ActiveServers}}, {{.ClusterStatus.ActiveServers}}],
+            borderColor: '#4ade80',
+            backgroundColor: 'rgba(74, 222, 128, 0.1)',
+            tension: 0.4
+        }, {
+            label: 'Total Tablets',
+            data: [{{.ClusterStatus.TabletCount}}, {{.ClusterStatus.TabletCount}}, {{.ClusterStatus.TabletCount}}, {{.ClusterStatus.TabletCount}}, {{.ClusterStatus.TabletCount}}, {{.ClusterStatus.TabletCount}}],
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+
+// Functions
+function triggerRebalance() {
+    fetch('/api/admin/rebalance', {
+        method: 'POST'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            addActivity('Load balancing triggered', 'success');
+        } else {
+            addActivity('Load balancing failed: ' + data.error_message, 'error');
+        }
+    })
+    .catch(error => {
+        addActivity('Error triggering rebalance: ' + error, 'error');
+    });
+}
+
+function refreshData() {
+    location.reload();
+}
+
+function addActivity(message, type = 'info') {
+    const activityLog = document.getElementById('activity-log');
+    const item = document.createElement('div');
+    item.className = 'activity-item';
+    
+    const icon = type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle';
+    const time = new Date().toLocaleTimeString();
+    
+    item.innerHTML = `
+        <i class="fas fa-${icon}"></i>
+        <span>${message}</span>
+        <time>${time}</time>
+    `;
+    
+    activityLog.prepend(item);
+    
+    // Keep only last 10 items
+    while (activityLog.children.length > 10) {
+        activityLog.removeChild(activityLog.lastChild);
+    }
+}
+
+// Listen for WebSocket updates
+document.addEventListener('bigtable-status_update', function(event) {
+    console.log('Status update received:', event.detail);
+    addActivity('Status update received', 'info');
+});
+</script>
+{{end}}

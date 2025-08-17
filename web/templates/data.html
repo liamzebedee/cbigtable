@@ -1,0 +1,325 @@
+{{template "layout.html" .}}
+
+{{define "content"}}
+<div class="data-view">
+    <header class="page-header">
+        <h1><i class="fas fa-table"></i> Data Management</h1>
+        <p class="subtitle">Read, write, and explore data in your CryptoBigTable</p>
+    </header>
+
+    <div class="data-grid">
+        <!-- Write Data Section -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-plus"></i> Write Data</h2>
+            </div>
+            <div class="card-body">
+                <form id="write-form" class="data-form">
+                    <div class="form-group">
+                        <label for="write-table">Table Name</label>
+                        <input type="text" id="write-table" value="default" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="write-row-key">Row Key</label>
+                        <input type="text" id="write-row-key" placeholder="e.g., user001" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="write-column-family">Column Family</label>
+                        <input type="text" id="write-column-family" value="profile" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="write-column-qualifier">Column Qualifier</label>
+                        <input type="text" id="write-column-qualifier" placeholder="e.g., name" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="write-value">Value</label>
+                        <textarea id="write-value" placeholder="Enter value..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Write Data
+                    </button>
+                </form>
+                <div id="write-result" class="result-message"></div>
+            </div>
+        </div>
+
+        <!-- Read Data Section -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-search"></i> Read Data</h2>
+            </div>
+            <div class="card-body">
+                <form id="read-form" class="data-form">
+                    <div class="form-group">
+                        <label for="read-table">Table Name</label>
+                        <input type="text" id="read-table" value="default" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="read-row-key">Row Key</label>
+                        <input type="text" id="read-row-key" placeholder="e.g., user001" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="read-column-family">Column Family</label>
+                        <input type="text" id="read-column-family" value="profile" required>
+                    </div>
+                    <button type="submit" class="btn btn-secondary">
+                        <i class="fas fa-search"></i> Read Data
+                    </button>
+                </form>
+                <div id="read-result" class="result-message"></div>
+            </div>
+        </div>
+
+        <!-- Scan Data Section -->
+        <div class="card full-width">
+            <div class="card-header">
+                <h2><i class="fas fa-list"></i> Scan Data</h2>
+            </div>
+            <div class="card-body">
+                <form id="scan-form" class="data-form horizontal">
+                    <div class="form-group">
+                        <label for="scan-table">Table Name</label>
+                        <input type="text" id="scan-table" value="default" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="scan-start-key">Start Key</label>
+                        <input type="text" id="scan-start-key" placeholder="Optional">
+                    </div>
+                    <div class="form-group">
+                        <label for="scan-end-key">End Key</label>
+                        <input type="text" id="scan-end-key" placeholder="Optional">
+                    </div>
+                    <div class="form-group">
+                        <label for="scan-limit">Limit</label>
+                        <input type="number" id="scan-limit" value="100" min="1" max="1000">
+                    </div>
+                    <button type="submit" class="btn btn-info">
+                        <i class="fas fa-search"></i> Scan
+                    </button>
+                </form>
+
+                <!-- Scan Results Table -->
+                <div id="scan-results" class="data-table-container">
+                    <table class="data-table" id="scan-table-results">
+                        <thead>
+                            <tr>
+                                <th>Row Key</th>
+                                <th>Column Family</th>
+                                <th>Column Qualifier</th>
+                                <th>Value</th>
+                                <th>Timestamp</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="empty-row">
+                                <td colspan="5" class="empty-state">
+                                    <i class="fas fa-info-circle"></i>
+                                    No data scanned yet. Use the form above to scan data.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-bolt"></i> Quick Actions</h2>
+            </div>
+            <div class="card-body">
+                <div class="quick-actions">
+                    <button class="btn btn-outline" onclick="insertSampleData()">
+                        <i class="fas fa-database"></i> Insert Sample Data
+                    </button>
+                    <button class="btn btn-outline" onclick="clearResults()">
+                        <i class="fas fa-trash"></i> Clear Results
+                    </button>
+                    <button class="btn btn-outline" onclick="exportData()">
+                        <i class="fas fa-download"></i> Export Data
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Write Data Form
+document.getElementById('write-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const data = {
+        table: document.getElementById('write-table').value,
+        row_key: document.getElementById('write-row-key').value,
+        column_family: document.getElementById('write-column-family').value,
+        column_qualifier: document.getElementById('write-column-qualifier').value,
+        value: document.getElementById('write-value').value
+    };
+    
+    fetch('/api/data/write', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        const resultDiv = document.getElementById('write-result');
+        if (result.success) {
+            resultDiv.innerHTML = '<div class="success-message"><i class="fas fa-check"></i> Data written successfully!</div>';
+            // Clear form
+            document.getElementById('write-row-key').value = '';
+            document.getElementById('write-column-qualifier').value = '';
+            document.getElementById('write-value').value = '';
+        } else {
+            resultDiv.innerHTML = '<div class="error-message"><i class="fas fa-exclamation-circle"></i> Error: ' + (result.message || 'Unknown error') + '</div>';
+        }
+    })
+    .catch(error => {
+        document.getElementById('write-result').innerHTML = '<div class="error-message"><i class="fas fa-exclamation-circle"></i> Error: ' + error + '</div>';
+    });
+});
+
+// Read Data Form
+document.getElementById('read-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const table = document.getElementById('read-table').value;
+    const rowKey = document.getElementById('read-row-key').value;
+    const columnFamily = document.getElementById('read-column-family').value;
+    
+    fetch(`/api/data/read?table=${encodeURIComponent(table)}&row_key=${encodeURIComponent(rowKey)}&column_family=${encodeURIComponent(columnFamily)}`)
+    .then(response => response.json())
+    .then(data => {
+        const resultDiv = document.getElementById('read-result');
+        if (data && data.length > 0) {
+            let html = '<div class="success-message"><i class="fas fa-check"></i> Data found:</div>';
+            html += '<div class="data-display">';
+            data.forEach(item => {
+                html += `
+                    <div class="data-item">
+                        <strong>Row:</strong> ${item.row_key}<br>
+                        <strong>Column:</strong> ${item.column_family}:${item.column_qualifier}<br>
+                        <strong>Value:</strong> ${item.value}<br>
+                        <strong>Timestamp:</strong> ${new Date(item.timestamp / 1000000).toLocaleString()}
+                    </div>
+                `;
+            });
+            html += '</div>';
+            resultDiv.innerHTML = html;
+        } else {
+            resultDiv.innerHTML = '<div class="info-message"><i class="fas fa-info-circle"></i> No data found for the specified key.</div>';
+        }
+    })
+    .catch(error => {
+        document.getElementById('read-result').innerHTML = '<div class="error-message"><i class="fas fa-exclamation-circle"></i> Error: ' + error + '</div>';
+    });
+});
+
+// Scan Data Form
+document.getElementById('scan-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const table = document.getElementById('scan-table').value;
+    const startKey = document.getElementById('scan-start-key').value;
+    const endKey = document.getElementById('scan-end-key').value;
+    const limit = document.getElementById('scan-limit').value;
+    
+    let url = `/api/data/scan?table=${encodeURIComponent(table)}&limit=${limit}`;
+    if (startKey) url += `&start_key=${encodeURIComponent(startKey)}`;
+    if (endKey) url += `&end_key=${encodeURIComponent(endKey)}`;
+    
+    fetch(url)
+    .then(response => response.json())
+    .then(data => {
+        const tbody = document.querySelector('#scan-table-results tbody');
+        tbody.innerHTML = '';
+        
+        if (data && data.length > 0) {
+            data.forEach(item => {
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td>${item.row_key}</td>
+                    <td>${item.column_family}</td>
+                    <td>${item.column_qualifier}</td>
+                    <td class="value-cell">${item.value}</td>
+                    <td>${new Date(item.timestamp / 1000000).toLocaleString()}</td>
+                `;
+            });
+        } else {
+            tbody.innerHTML = '<tr class="empty-row"><td colspan="5" class="empty-state"><i class="fas fa-info-circle"></i> No data found in the specified range.</td></tr>';
+        }
+    })
+    .catch(error => {
+        const tbody = document.querySelector('#scan-table-results tbody');
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="5" class="error-state"><i class="fas fa-exclamation-circle"></i> Error: ' + error + '</td></tr>';
+    });
+});
+
+// Quick Actions
+function insertSampleData() {
+    const sampleData = [
+        {table: 'default', row_key: 'user001', column_family: 'profile', column_qualifier: 'name', value: 'Alice Johnson'},
+        {table: 'default', row_key: 'user001', column_family: 'profile', column_qualifier: 'email', value: 'alice@example.com'},
+        {table: 'default', row_key: 'user002', column_family: 'profile', column_qualifier: 'name', value: 'Bob Smith'},
+        {table: 'default', row_key: 'user003', column_family: 'profile', column_qualifier: 'name', value: 'Charlie Brown'},
+        {table: 'default', row_key: 'product001', column_family: 'info', column_qualifier: 'name', value: 'Laptop'},
+        {table: 'default', row_key: 'product001', column_family: 'info', column_qualifier: 'price', value: '999.99'},
+    ];
+    
+    let completed = 0;
+    const total = sampleData.length;
+    
+    sampleData.forEach(data => {
+        fetch('/api/data/write', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(result => {
+            completed++;
+            if (completed === total) {
+                alert('Sample data inserted successfully!');
+            }
+        })
+        .catch(error => {
+            console.error('Error inserting sample data:', error);
+        });
+    });
+}
+
+function clearResults() {
+    document.getElementById('read-result').innerHTML = '';
+    document.getElementById('write-result').innerHTML = '';
+    const tbody = document.querySelector('#scan-table-results tbody');
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="5" class="empty-state"><i class="fas fa-info-circle"></i> No data scanned yet. Use the form above to scan data.</td></tr>';
+}
+
+function exportData() {
+    // Simple CSV export of scan results
+    const table = document.getElementById('scan-table-results');
+    const rows = table.querySelectorAll('tr');
+    let csv = '';
+    
+    rows.forEach(row => {
+        const cols = row.querySelectorAll('td, th');
+        const rowData = Array.from(cols).map(col => '"' + col.textContent.replace(/"/g, '""') + '"');
+        csv += rowData.join(',') + '\n';
+    });
+    
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'bigtable-data.csv';
+    a.click();
+    window.URL.revokeObjectURL(url);
+}
+</script>
+{{end}}

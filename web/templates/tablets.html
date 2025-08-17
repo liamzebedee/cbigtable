@@ -1,0 +1,618 @@
+{{template "layout.html" .}}
+
+{{define "content"}}
+<div class="tablets-view">
+    <header class="page-header">
+        <h1><i class="fas fa-th"></i> Tablet Management</h1>
+        <p class="subtitle">Monitor and manage tablets across your cluster</p>
+    </header>
+
+    <div class="tablets-grid">
+        <!-- Tablet Overview -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-chart-pie"></i> Tablet Overview</h2>
+                <div class="card-actions">
+                    <button class="btn btn-small" onclick="refreshTablets()">
+                        <i class="fas fa-sync"></i> Refresh
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="overview-stats">
+                    <div class="stat-item">
+                        <span class="stat-number" id="total-tablets">{{.TabletStats.TotalTablets}}</span>
+                        <span class="stat-label">Total Tablets</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="active-tablets">{{.TabletStats.ActiveTablets}}</span>
+                        <span class="stat-label">Active</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="loading-tablets">{{.TabletStats.LoadingTablets}}</span>
+                        <span class="stat-label">Loading</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="splitting-tablets">{{.TabletStats.SplittingTablets}}</span>
+                        <span class="stat-label">Splitting</span>
+                    </div>
+                </div>
+                <div class="tablet-distribution">
+                    <canvas id="tabletDistributionChart" width="400" height="200"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tablet List -->
+        <div class="card full-width">
+            <div class="card-header">
+                <h2><i class="fas fa-list"></i> Tablet List</h2>
+                <div class="card-actions">
+                    <select id="filter-server" onchange="filterTablets()">
+                        <option value="">All Servers</option>
+                        {{range .Servers}}
+                        <option value="{{.ServerId}}">{{.ServerId}}</option>
+                        {{end}}
+                    </select>
+                    <select id="filter-status" onchange="filterTablets()">
+                        <option value="">All Status</option>
+                        <option value="active">Active</option>
+                        <option value="loading">Loading</option>
+                        <option value="splitting">Splitting</option>
+                        <option value="unloaded">Unloaded</option>
+                    </select>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="tablet-table-container">
+                    <table class="tablet-table" id="tablet-table">
+                        <thead>
+                            <tr>
+                                <th>Tablet ID</th>
+                                <th>Table</th>
+                                <th>Key Range</th>
+                                <th>Server</th>
+                                <th>Status</th>
+                                <th>Size</th>
+                                <th>Requests/sec</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablet-table-body">
+                            {{range .Tablets}}
+                            <tr data-server="{{.ServerId}}" data-status="{{.Status}}">
+                                <td class="tablet-id">{{.TabletId}}</td>
+                                <td>{{.TableName}}</td>
+                                <td class="key-range">
+                                    <span class="key-range-display">
+                                        [{{.StartKey}} - {{.EndKey}}]
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="/servers?id={{.ServerId}}" class="server-link">
+                                        {{.ServerId}}
+                                    </a>
+                                </td>
+                                <td>
+                                    <span class="status-badge status-{{.Status}}">
+                                        <i class="fas fa-circle"></i> {{.Status}}
+                                    </span>
+                                </td>
+                                <td class="size-cell">{{.SizeBytes}}</td>
+                                <td class="requests-cell">{{.RequestsPerSecond}}</td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <button class="btn btn-small btn-info" onclick="viewTabletDetails('{{.TabletId}}')">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                        {{if eq .Status "active"}}
+                                        <button class="btn btn-small btn-warning" onclick="splitTablet('{{.TabletId}}')">
+                                            <i class="fas fa-cut"></i>
+                                        </button>
+                                        <button class="btn btn-small btn-secondary" onclick="moveTablet('{{.TabletId}}')">
+                                            <i class="fas fa-arrows-alt"></i>
+                                        </button>
+                                        {{end}}
+                                    </div>
+                                </td>
+                            </tr>
+                            {{else}}
+                            <tr class="empty-row">
+                                <td colspan="8" class="empty-state">
+                                    <i class="fas fa-info-circle"></i>
+                                    No tablets found
+                                </td>
+                            </tr>
+                            {{end}}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tablet Health -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-heartbeat"></i> Tablet Health</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="tabletHealthChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- Load Distribution -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-balance-scale"></i> Load Distribution</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="loadDistributionChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- Tablet Actions -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-tools"></i> Tablet Actions</h2>
+            </div>
+            <div class="card-body">
+                <div class="action-grid">
+                    <button class="btn btn-primary" onclick="createTablet()">
+                        <i class="fas fa-plus"></i>
+                        Create Tablet
+                    </button>
+                    <button class="btn btn-warning" onclick="rebalanceTablets()">
+                        <i class="fas fa-balance-scale"></i>
+                        Rebalance Tablets
+                    </button>
+                    <button class="btn btn-info" onclick="compactTablets()">
+                        <i class="fas fa-compress"></i>
+                        Compact All
+                    </button>
+                    <button class="btn btn-secondary" onclick="exportTabletList()">
+                        <i class="fas fa-download"></i>
+                        Export List
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tablet Details Modal -->
+<div id="tablet-modal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2><i class="fas fa-th"></i> Tablet Details</h2>
+            <span class="close" onclick="closeTabletModal()">&times;</span>
+        </div>
+        <div class="modal-body" id="tablet-modal-body">
+            <!-- Content will be loaded dynamically -->
+        </div>
+    </div>
+</div>
+
+<script>
+// Format bytes to human readable
+function formatBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+// Update size displays
+document.querySelectorAll('.size-cell').forEach(cell => {
+    const bytes = parseInt(cell.textContent);
+    cell.textContent = formatBytes(bytes);
+});
+
+// Initialize charts
+const distributionCtx = document.getElementById('tabletDistributionChart').getContext('2d');
+const distributionChart = new Chart(distributionCtx, {
+    type: 'doughnut',
+    data: {
+        labels: ['Active', 'Loading', 'Splitting', 'Unloaded'],
+        datasets: [{
+            data: [{{.TabletStats.ActiveTablets}}, {{.TabletStats.LoadingTablets}}, {{.TabletStats.SplittingTablets}}, {{.TabletStats.UnloadedTablets}}],
+            backgroundColor: [
+                '#4ade80',
+                '#fbbf24',
+                '#f87171',
+                '#94a3b8'
+            ]
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        }
+    }
+});
+
+const healthCtx = document.getElementById('tabletHealthChart').getContext('2d');
+const healthChart = new Chart(healthCtx, {
+    type: 'line',
+    data: {
+        labels: ['10m ago', '8m ago', '6m ago', '4m ago', '2m ago', 'Now'],
+        datasets: [{
+            label: 'Avg Response Time (ms)',
+            data: [45, 52, 48, 51, 49, 47],
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+
+const loadCtx = document.getElementById('loadDistributionChart').getContext('2d');
+const loadChart = new Chart(loadCtx, {
+    type: 'bar',
+    data: {
+        labels: [{{range .Servers}}'{{.ServerId}}',{{end}}],
+        datasets: [{
+            label: 'Tablets per Server',
+            data: [{{range .Servers}}{{.TabletCount}},{{end}}],
+            backgroundColor: '#4ade80'
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+
+function refreshTablets() {
+    fetch('/api/tablets/list')
+    .then(response => response.json())
+    .then(data => {
+        updateTabletTable(data.tablets);
+        updateTabletStats(data.stats);
+    })
+    .catch(error => {
+        console.error('Error refreshing tablets:', error);
+        alert('Failed to refresh tablet list');
+    });
+}
+
+function updateTabletTable(tablets) {
+    const tbody = document.getElementById('tablet-table-body');
+    tbody.innerHTML = '';
+    
+    if (tablets && tablets.length > 0) {
+        tablets.forEach(tablet => {
+            const row = tbody.insertRow();
+            row.setAttribute('data-server', tablet.server_id);
+            row.setAttribute('data-status', tablet.status);
+            
+            row.innerHTML = `
+                <td class="tablet-id">${tablet.tablet_id}</td>
+                <td>${tablet.table_name}</td>
+                <td class="key-range">
+                    <span class="key-range-display">
+                        [${tablet.start_key} - ${tablet.end_key}]
+                    </span>
+                </td>
+                <td>
+                    <a href="/servers?id=${tablet.server_id}" class="server-link">
+                        ${tablet.server_id}
+                    </a>
+                </td>
+                <td>
+                    <span class="status-badge status-${tablet.status}">
+                        <i class="fas fa-circle"></i> ${tablet.status}
+                    </span>
+                </td>
+                <td class="size-cell">${formatBytes(tablet.size_bytes)}</td>
+                <td class="requests-cell">${tablet.requests_per_second}</td>
+                <td>
+                    <div class="action-buttons">
+                        <button class="btn btn-small btn-info" onclick="viewTabletDetails('${tablet.tablet_id}')">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        ${tablet.status === 'active' ? `
+                        <button class="btn btn-small btn-warning" onclick="splitTablet('${tablet.tablet_id}')">
+                            <i class="fas fa-cut"></i>
+                        </button>
+                        <button class="btn btn-small btn-secondary" onclick="moveTablet('${tablet.tablet_id}')">
+                            <i class="fas fa-arrows-alt"></i>
+                        </button>
+                        ` : ''}
+                    </div>
+                </td>
+            `;
+        });
+    } else {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="8" class="empty-state"><i class="fas fa-info-circle"></i> No tablets found</td></tr>';
+    }
+}
+
+function updateTabletStats(stats) {
+    document.getElementById('total-tablets').textContent = stats.total_tablets;
+    document.getElementById('active-tablets').textContent = stats.active_tablets;
+    document.getElementById('loading-tablets').textContent = stats.loading_tablets;
+    document.getElementById('splitting-tablets').textContent = stats.splitting_tablets;
+    
+    // Update chart
+    distributionChart.data.datasets[0].data = [
+        stats.active_tablets,
+        stats.loading_tablets,
+        stats.splitting_tablets,
+        stats.unloaded_tablets
+    ];
+    distributionChart.update();
+}
+
+function filterTablets() {
+    const serverFilter = document.getElementById('filter-server').value;
+    const statusFilter = document.getElementById('filter-status').value;
+    const rows = document.querySelectorAll('#tablet-table-body tr');
+    
+    rows.forEach(row => {
+        const server = row.getAttribute('data-server');
+        const status = row.getAttribute('data-status');
+        
+        const showServer = !serverFilter || server === serverFilter;
+        const showStatus = !statusFilter || status === statusFilter;
+        
+        row.style.display = (showServer && showStatus) ? '' : 'none';
+    });
+}
+
+function viewTabletDetails(tabletId) {
+    fetch(`/api/tablets/details?id=${tabletId}`)
+    .then(response => response.json())
+    .then(data => {
+        const modalBody = document.getElementById('tablet-modal-body');
+        modalBody.innerHTML = `
+            <div class="tablet-details">
+                <div class="detail-section">
+                    <h3>Basic Information</h3>
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <label>Tablet ID:</label>
+                            <span>${data.tablet_id}</span>
+                        </div>
+                        <div class="detail-item">
+                            <label>Table:</label>
+                            <span>${data.table_name}</span>
+                        </div>
+                        <div class="detail-item">
+                            <label>Server:</label>
+                            <span>${data.server_id}</span>
+                        </div>
+                        <div class="detail-item">
+                            <label>Status:</label>
+                            <span class="status-badge status-${data.status}">
+                                <i class="fas fa-circle"></i> ${data.status}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="detail-section">
+                    <h3>Key Range</h3>
+                    <div class="key-range-details">
+                        <div>Start Key: <code>${data.start_key}</code></div>
+                        <div>End Key: <code>${data.end_key}</code></div>
+                    </div>
+                </div>
+                
+                <div class="detail-section">
+                    <h3>Statistics</h3>
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <label>Size:</label>
+                            <span>${formatBytes(data.size_bytes)}</span>
+                        </div>
+                        <div class="detail-item">
+                            <label>Requests/sec:</label>
+                            <span>${data.requests_per_second}</span>
+                        </div>
+                        <div class="detail-item">
+                            <label>Read Ops/sec:</label>
+                            <span>${data.read_ops_per_second || 0}</span>
+                        </div>
+                        <div class="detail-item">
+                            <label>Write Ops/sec:</label>
+                            <span>${data.write_ops_per_second || 0}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.getElementById('tablet-modal').style.display = 'block';
+    })
+    .catch(error => {
+        alert('Error loading tablet details: ' + error);
+    });
+}
+
+function closeTabletModal() {
+    document.getElementById('tablet-modal').style.display = 'none';
+}
+
+function splitTablet(tabletId) {
+    if (confirm(`Split tablet ${tabletId}?`)) {
+        fetch('/api/tablets/split', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ tablet_id: tabletId })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Tablet split initiated successfully');
+                refreshTablets();
+            } else {
+                alert('Failed to split tablet: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error splitting tablet: ' + error);
+        });
+    }
+}
+
+function moveTablet(tabletId) {
+    const serverId = prompt('Enter target server ID:');
+    if (serverId) {
+        fetch('/api/tablets/move', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ 
+                tablet_id: tabletId,
+                target_server_id: serverId
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Tablet move initiated successfully');
+                refreshTablets();
+            } else {
+                alert('Failed to move tablet: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error moving tablet: ' + error);
+        });
+    }
+}
+
+function createTablet() {
+    const tableName = prompt('Enter table name:');
+    if (tableName) {
+        const startKey = prompt('Enter start key (optional):') || '';
+        const endKey = prompt('Enter end key (optional):') || '';
+        
+        fetch('/api/tablets/create', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                table_name: tableName,
+                start_key: startKey,
+                end_key: endKey
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Tablet created successfully');
+                refreshTablets();
+            } else {
+                alert('Failed to create tablet: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error creating tablet: ' + error);
+        });
+    }
+}
+
+function rebalanceTablets() {
+    if (confirm('Trigger tablet rebalancing across the cluster?')) {
+        fetch('/api/admin/rebalance-tablets', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Tablet rebalancing initiated successfully');
+            } else {
+                alert('Failed to initiate rebalancing: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error initiating rebalancing: ' + error);
+        });
+    }
+}
+
+function compactTablets() {
+    if (confirm('Trigger compaction for all tablets?')) {
+        fetch('/api/admin/compact-tablets', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Tablet compaction initiated successfully');
+            } else {
+                alert('Failed to initiate compaction: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error initiating compaction: ' + error);
+        });
+    }
+}
+
+function exportTabletList() {
+    const table = document.getElementById('tablet-table');
+    const rows = table.querySelectorAll('tr');
+    let csv = '';
+    
+    rows.forEach(row => {
+        const cols = row.querySelectorAll('td, th');
+        const rowData = Array.from(cols).slice(0, -1).map(col => '"' + col.textContent.replace(/"/g, '""') + '"');
+        csv += rowData.join(',') + '\n';
+    });
+    
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tablets.csv';
+    a.click();
+    window.URL.revokeObjectURL(url);
+}
+
+// Listen for WebSocket updates
+document.addEventListener('bigtable-tablet_update', function(event) {
+    console.log('Tablet update received:', event.detail);
+    refreshTablets();
+});
+
+// Close modal when clicking outside
+window.onclick = function(event) {
+    const modal = document.getElementById('tablet-modal');
+    if (event.target === modal) {
+        modal.style.display = 'none';
+    }
+}
+</script>
+{{end}}

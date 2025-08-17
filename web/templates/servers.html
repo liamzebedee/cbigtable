@@ -1,0 +1,677 @@
+{{template "layout.html" .}}
+
+{{define "content"}}
+<div class="servers-view">
+    <header class="page-header">
+        <h1><i class="fas fa-sitemap"></i> Server Management</h1>
+        <p class="subtitle">Monitor and manage individual servers in your cluster</p>
+    </header>
+
+    <div class="servers-grid">
+        <!-- Server Overview -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-server"></i> Server Overview</h2>
+                <div class="card-actions">
+                    <button class="btn btn-small" onclick="refreshServers()">
+                        <i class="fas fa-sync"></i> Refresh
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="overview-stats">
+                    <div class="stat-item">
+                        <span class="stat-number" id="total-servers">{{.ServerStats.TotalServers}}</span>
+                        <span class="stat-label">Total Servers</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="active-servers">{{.ServerStats.ActiveServers}}</span>
+                        <span class="stat-label">Active</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="tablet-servers">{{.ServerStats.TabletServers}}</span>
+                        <span class="stat-label">Tablet Servers</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number" id="master-servers">{{.ServerStats.MasterServers}}</span>
+                        <span class="stat-label">Master Servers</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Server List -->
+        <div class="card full-width">
+            <div class="card-header">
+                <h2><i class="fas fa-list"></i> Server List</h2>
+                <div class="card-actions">
+                    <select id="filter-type" onchange="filterServers()">
+                        <option value="">All Types</option>
+                        <option value="master">Master</option>
+                        <option value="tablet">Tablet</option>
+                    </select>
+                    <select id="filter-status" onchange="filterServers()">
+                        <option value="">All Status</option>
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                        <option value="loading">Loading</option>
+                    </select>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="server-table-container">
+                    <table class="server-table" id="server-table">
+                        <thead>
+                            <tr>
+                                <th>Server ID</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Address</th>
+                                <th>Tablets</th>
+                                <th>CPU %</th>
+                                <th>Memory %</th>
+                                <th>Disk %</th>
+                                <th>Uptime</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="server-table-body">
+                            {{range .Servers}}
+                            <tr data-type="{{.Type}}" data-status="{{.Status}}">
+                                <td class="server-id">
+                                    <a href="/servers?id={{.ServerId}}" class="server-link">
+                                        {{.ServerId}}
+                                    </a>
+                                </td>
+                                <td>
+                                    {{if eq .Type "master"}}
+                                        <span class="badge badge-master">
+                                            <i class="fas fa-crown"></i> Master
+                                        </span>
+                                    {{else}}
+                                        <span class="badge badge-tablet">
+                                            <i class="fas fa-th"></i> Tablet
+                                        </span>
+                                    {{end}}
+                                </td>
+                                <td>
+                                    <span class="status-badge status-{{.Status}}">
+                                        <i class="fas fa-circle"></i> {{.Status}}
+                                    </span>
+                                </td>
+                                <td class="address-cell">{{.Address}}</td>
+                                <td class="tablets-cell">{{.TabletCount}}</td>
+                                <td class="cpu-cell">{{.CpuUsage}}%</td>
+                                <td class="memory-cell">{{.MemoryUsage}}%</td>
+                                <td class="disk-cell">{{.DiskUsage}}%</td>
+                                <td class="uptime-cell">{{.Uptime}}</td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <button class="btn btn-small btn-info" onclick="viewServerDetails('{{.ServerId}}')">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                        {{if eq .Status "active"}}
+                                        <button class="btn btn-small btn-warning" onclick="restartServer('{{.ServerId}}')">
+                                            <i class="fas fa-redo"></i>
+                                        </button>
+                                        {{end}}
+                                        {{if eq .Type "tablet"}}
+                                        <button class="btn btn-small btn-secondary" onclick="drainServer('{{.ServerId}}')">
+                                            <i class="fas fa-sign-out-alt"></i>
+                                        </button>
+                                        {{end}}
+                                    </div>
+                                </td>
+                            </tr>
+                            {{else}}
+                            <tr class="empty-row">
+                                <td colspan="10" class="empty-state">
+                                    <i class="fas fa-info-circle"></i>
+                                    No servers found
+                                </td>
+                            </tr>
+                            {{end}}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Resource Usage -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-chart-area"></i> Resource Usage</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="resourceChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- Performance Metrics -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-tachometer-alt"></i> Performance</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="performanceChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- Server Actions -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-tools"></i> Server Actions</h2>
+            </div>
+            <div class="card-body">
+                <div class="action-grid">
+                    <button class="btn btn-primary" onclick="addServer()">
+                        <i class="fas fa-plus"></i>
+                        Add Server
+                    </button>
+                    <button class="btn btn-info" onclick="healthCheck()">
+                        <i class="fas fa-heartbeat"></i>
+                        Health Check
+                    </button>
+                    <button class="btn btn-warning" onclick="rebalanceLoad()">
+                        <i class="fas fa-balance-scale"></i>
+                        Rebalance Load
+                    </button>
+                    <button class="btn btn-secondary" onclick="exportServerList()">
+                        <i class="fas fa-download"></i>
+                        Export List
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Server Details Modal -->
+<div id="server-modal" class="modal">
+    <div class="modal-content large">
+        <div class="modal-header">
+            <h2><i class="fas fa-server"></i> Server Details</h2>
+            <span class="close" onclick="closeServerModal()">&times;</span>
+        </div>
+        <div class="modal-body" id="server-modal-body">
+            <!-- Content will be loaded dynamically -->
+        </div>
+    </div>
+</div>
+
+<script>
+// Initialize charts
+const resourceCtx = document.getElementById('resourceChart').getContext('2d');
+const resourceChart = new Chart(resourceCtx, {
+    type: 'bar',
+    data: {
+        labels: [{{range .Servers}}'{{.ServerId}}',{{end}}],
+        datasets: [{
+            label: 'CPU %',
+            data: [{{range .Servers}}{{.CpuUsage}},{{end}}],
+            backgroundColor: '#3b82f6'
+        }, {
+            label: 'Memory %',
+            data: [{{range .Servers}}{{.MemoryUsage}},{{end}}],
+            backgroundColor: '#10b981'
+        }, {
+            label: 'Disk %',
+            data: [{{range .Servers}}{{.DiskUsage}},{{end}}],
+            backgroundColor: '#f59e0b'
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                max: 100
+            }
+        }
+    }
+});
+
+const performanceCtx = document.getElementById('performanceChart').getContext('2d');
+const performanceChart = new Chart(performanceCtx, {
+    type: 'line',
+    data: {
+        labels: ['10m ago', '8m ago', '6m ago', '4m ago', '2m ago', 'Now'],
+        datasets: [{
+            label: 'Avg Response Time (ms)',
+            data: [45, 52, 48, 51, 49, 47],
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+            tension: 0.4
+        }, {
+            label: 'Requests/sec',
+            data: [1200, 1350, 1180, 1290, 1240, 1310],
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+            tension: 0.4,
+            yAxisID: 'y1'
+        }]
+    },
+    options: {
+        responsive: true,
+        interaction: {
+            mode: 'index',
+            intersect: false,
+        },
+        plugins: {
+            legend: {
+                position: 'bottom'
+            }
+        },
+        scales: {
+            y: {
+                type: 'linear',
+                display: true,
+                position: 'left',
+                beginAtZero: true
+            },
+            y1: {
+                type: 'linear',
+                display: true,
+                position: 'right',
+                beginAtZero: true,
+                grid: {
+                    drawOnChartArea: false,
+                }
+            }
+        }
+    }
+});
+
+function refreshServers() {
+    fetch('/api/servers/list')
+    .then(response => response.json())
+    .then(data => {
+        updateServerTable(data.servers);
+        updateServerStats(data.stats);
+    })
+    .catch(error => {
+        console.error('Error refreshing servers:', error);
+        alert('Failed to refresh server list');
+    });
+}
+
+function updateServerTable(servers) {
+    const tbody = document.getElementById('server-table-body');
+    tbody.innerHTML = '';
+    
+    if (servers && servers.length > 0) {
+        servers.forEach(server => {
+            const row = tbody.insertRow();
+            row.setAttribute('data-type', server.type);
+            row.setAttribute('data-status', server.status);
+            
+            const typeIcon = server.type === 'master' ? 'crown' : 'th';
+            const badgeClass = server.type === 'master' ? 'badge-master' : 'badge-tablet';
+            
+            row.innerHTML = `
+                <td class="server-id">
+                    <a href="/servers?id=${server.server_id}" class="server-link">
+                        ${server.server_id}
+                    </a>
+                </td>
+                <td>
+                    <span class="badge ${badgeClass}">
+                        <i class="fas fa-${typeIcon}"></i> ${server.type}
+                    </span>
+                </td>
+                <td>
+                    <span class="status-badge status-${server.status}">
+                        <i class="fas fa-circle"></i> ${server.status}
+                    </span>
+                </td>
+                <td class="address-cell">${server.address}</td>
+                <td class="tablets-cell">${server.tablet_count}</td>
+                <td class="cpu-cell">${server.cpu_usage}%</td>
+                <td class="memory-cell">${server.memory_usage}%</td>
+                <td class="disk-cell">${server.disk_usage}%</td>
+                <td class="uptime-cell">${server.uptime}</td>
+                <td>
+                    <div class="action-buttons">
+                        <button class="btn btn-small btn-info" onclick="viewServerDetails('${server.server_id}')">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        ${server.status === 'active' ? `
+                        <button class="btn btn-small btn-warning" onclick="restartServer('${server.server_id}')">
+                            <i class="fas fa-redo"></i>
+                        </button>
+                        ` : ''}
+                        ${server.type === 'tablet' ? `
+                        <button class="btn btn-small btn-secondary" onclick="drainServer('${server.server_id}')">
+                            <i class="fas fa-sign-out-alt"></i>
+                        </button>
+                        ` : ''}
+                    </div>
+                </td>
+            `;
+        });
+    } else {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="10" class="empty-state"><i class="fas fa-info-circle"></i> No servers found</td></tr>';
+    }
+}
+
+function updateServerStats(stats) {
+    document.getElementById('total-servers').textContent = stats.total_servers;
+    document.getElementById('active-servers').textContent = stats.active_servers;
+    document.getElementById('tablet-servers').textContent = stats.tablet_servers;
+    document.getElementById('master-servers').textContent = stats.master_servers;
+}
+
+function filterServers() {
+    const typeFilter = document.getElementById('filter-type').value;
+    const statusFilter = document.getElementById('filter-status').value;
+    const rows = document.querySelectorAll('#server-table-body tr');
+    
+    rows.forEach(row => {
+        const type = row.getAttribute('data-type');
+        const status = row.getAttribute('data-status');
+        
+        const showType = !typeFilter || type === typeFilter;
+        const showStatus = !statusFilter || status === statusFilter;
+        
+        row.style.display = (showType && showStatus) ? '' : 'none';
+    });
+}
+
+function viewServerDetails(serverId) {
+    fetch(`/api/servers/details?id=${serverId}`)
+    .then(response => response.json())
+    .then(data => {
+        const modalBody = document.getElementById('server-modal-body');
+        modalBody.innerHTML = `
+            <div class="server-details">
+                <div class="detail-tabs">
+                    <button class="tab-button active" onclick="showTab('overview')">Overview</button>
+                    <button class="tab-button" onclick="showTab('tablets')">Tablets</button>
+                    <button class="tab-button" onclick="showTab('metrics')">Metrics</button>
+                    <button class="tab-button" onclick="showTab('logs')">Logs</button>
+                </div>
+                
+                <div id="overview-tab" class="tab-content active">
+                    <div class="detail-section">
+                        <h3>Server Information</h3>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <label>Server ID:</label>
+                                <span>${data.server_id}</span>
+                            </div>
+                            <div class="detail-item">
+                                <label>Type:</label>
+                                <span class="badge ${data.type === 'master' ? 'badge-master' : 'badge-tablet'}">
+                                    ${data.type}
+                                </span>
+                            </div>
+                            <div class="detail-item">
+                                <label>Status:</label>
+                                <span class="status-badge status-${data.status}">
+                                    <i class="fas fa-circle"></i> ${data.status}
+                                </span>
+                            </div>
+                            <div class="detail-item">
+                                <label>Address:</label>
+                                <span>${data.address}</span>
+                            </div>
+                            <div class="detail-item">
+                                <label>Uptime:</label>
+                                <span>${data.uptime}</span>
+                            </div>
+                            <div class="detail-item">
+                                <label>Version:</label>
+                                <span>${data.version || 'Unknown'}</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="detail-section">
+                        <h3>Resource Usage</h3>
+                        <div class="resource-bars">
+                            <div class="resource-bar">
+                                <label>CPU Usage</label>
+                                <div class="progress-bar">
+                                    <div class="progress-fill" style="width: ${data.cpu_usage}%"></div>
+                                </div>
+                                <span>${data.cpu_usage}%</span>
+                            </div>
+                            <div class="resource-bar">
+                                <label>Memory Usage</label>
+                                <div class="progress-bar">
+                                    <div class="progress-fill" style="width: ${data.memory_usage}%"></div>
+                                </div>
+                                <span>${data.memory_usage}%</span>
+                            </div>
+                            <div class="resource-bar">
+                                <label>Disk Usage</label>
+                                <div class="progress-bar">
+                                    <div class="progress-fill" style="width: ${data.disk_usage}%"></div>
+                                </div>
+                                <span>${data.disk_usage}%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="tablets-tab" class="tab-content">
+                    <div class="detail-section">
+                        <h3>Hosted Tablets (${data.tablet_count})</h3>
+                        <div class="tablet-list">
+                            ${data.tablets ? data.tablets.map(tablet => `
+                                <div class="tablet-item">
+                                    <span class="tablet-id">${tablet.tablet_id}</span>
+                                    <span class="tablet-range">[${tablet.start_key} - ${tablet.end_key}]</span>
+                                    <span class="tablet-status status-${tablet.status}">${tablet.status}</span>
+                                </div>
+                            `).join('') : '<p>No tablets assigned</p>'}
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="metrics-tab" class="tab-content">
+                    <div class="detail-section">
+                        <h3>Performance Metrics</h3>
+                        <canvas id="server-metrics-chart" width="400" height="200"></canvas>
+                    </div>
+                </div>
+                
+                <div id="logs-tab" class="tab-content">
+                    <div class="detail-section">
+                        <h3>Recent Logs</h3>
+                        <div class="log-container">
+                            ${data.logs ? data.logs.map(log => `
+                                <div class="log-entry">
+                                    <span class="log-timestamp">${log.timestamp}</span>
+                                    <span class="log-level log-${log.level}">${log.level}</span>
+                                    <span class="log-message">${log.message}</span>
+                                </div>
+                            `).join('') : '<p>No recent logs</p>'}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.getElementById('server-modal').style.display = 'block';
+    })
+    .catch(error => {
+        alert('Error loading server details: ' + error);
+    });
+}
+
+function showTab(tabName) {
+    // Hide all tab contents
+    document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    
+    // Remove active class from all tab buttons
+    document.querySelectorAll('.tab-button').forEach(button => {
+        button.classList.remove('active');
+    });
+    
+    // Show selected tab content
+    document.getElementById(tabName + '-tab').classList.add('active');
+    
+    // Add active class to clicked button
+    event.target.classList.add('active');
+}
+
+function closeServerModal() {
+    document.getElementById('server-modal').style.display = 'none';
+}
+
+function restartServer(serverId) {
+    if (confirm(`Restart server ${serverId}? This will temporarily make it unavailable.`)) {
+        fetch('/api/servers/restart', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ server_id: serverId })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Server restart initiated successfully');
+                refreshServers();
+            } else {
+                alert('Failed to restart server: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error restarting server: ' + error);
+        });
+    }
+}
+
+function drainServer(serverId) {
+    if (confirm(`Drain server ${serverId}? This will move all tablets to other servers.`)) {
+        fetch('/api/servers/drain', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ server_id: serverId })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Server drain initiated successfully');
+                refreshServers();
+            } else {
+                alert('Failed to drain server: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error draining server: ' + error);
+        });
+    }
+}
+
+function addServer() {
+    const address = prompt('Enter server address (host:port):');
+    if (address) {
+        const type = prompt('Enter server type (master/tablet):', 'tablet');
+        if (type === 'master' || type === 'tablet') {
+            fetch('/api/servers/add', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ 
+                    address: address,
+                    type: type
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Server added successfully');
+                    refreshServers();
+                } else {
+                    alert('Failed to add server: ' + data.error_message);
+                }
+            })
+            .catch(error => {
+                alert('Error adding server: ' + error);
+            });
+        } else {
+            alert('Invalid server type. Use "master" or "tablet".');
+        }
+    }
+}
+
+function healthCheck() {
+    fetch('/api/servers/health-check', {
+        method: 'POST'
+    })
+    .then(response => response.json())
+    .then(data => {
+        alert(`Health check completed. Healthy: ${data.healthy_servers}, Unhealthy: ${data.unhealthy_servers}`);
+    })
+    .catch(error => {
+        alert('Error performing health check: ' + error);
+    });
+}
+
+function rebalanceLoad() {
+    if (confirm('Trigger load rebalancing across all servers?')) {
+        fetch('/api/admin/rebalance', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Load rebalancing initiated successfully');
+            } else {
+                alert('Failed to initiate rebalancing: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error initiating rebalancing: ' + error);
+        });
+    }
+}
+
+function exportServerList() {
+    const table = document.getElementById('server-table');
+    const rows = table.querySelectorAll('tr');
+    let csv = '';
+    
+    rows.forEach(row => {
+        const cols = row.querySelectorAll('td, th');
+        const rowData = Array.from(cols).slice(0, -1).map(col => '"' + col.textContent.replace(/"/g, '""') + '"');
+        csv += rowData.join(',') + '\n';
+    });
+    
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'servers.csv';
+    a.click();
+    window.URL.revokeObjectURL(url);
+}
+
+// Listen for WebSocket updates
+document.addEventListener('bigtable-server_update', function(event) {
+    console.log('Server update received:', event.detail);
+    refreshServers();
+});
+
+// Close modal when clicking outside
+window.onclick = function(event) {
+    const modal = document.getElementById('server-modal');
+    if (event.target === modal) {
+        modal.style.display = 'none';
+    }
+}
+</script>
+{{end}}

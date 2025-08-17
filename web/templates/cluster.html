@@ -1,0 +1,411 @@
+{{template "layout.html" .}}
+
+{{define "content"}}
+<div class="cluster-view">
+    <header class="page-header">
+        <h1><i class="fas fa-server"></i> Cluster Overview</h1>
+        <p class="subtitle">Monitor and manage your CryptoBigTable cluster</p>
+    </header>
+
+    <div class="cluster-grid">
+        <!-- Cluster Status Card -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-info-circle"></i> Cluster Status</h2>
+                <div class="card-actions">
+                    <button class="btn btn-small" onclick="refreshClusterStatus()">
+                        <i class="fas fa-sync"></i> Refresh
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="status-grid">
+                    <div class="status-item">
+                        <span class="label">Master Server:</span>
+                        <span class="value" id="master-id">{{.ClusterStatus.MasterId}}</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="label">Total Servers:</span>
+                        <span class="value" id="server-count">{{.ClusterStatus.ServerCount}}</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="label">Active Servers:</span>
+                        <span class="value" id="active-servers">{{.ClusterStatus.ActiveServers}}</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="label">Total Tablets:</span>
+                        <span class="value" id="tablet-count">{{.ClusterStatus.TabletCount}}</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="label">Cluster Health:</span>
+                        <span class="value health-good">
+                            <i class="fas fa-check-circle"></i> Healthy
+                        </span>
+                    </div>
+                    <div class="status-item">
+                        <span class="label">Data Size:</span>
+                        <span class="value" id="data-size">{{.ClusterStatus.TotalSizeBytes}}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Server List -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-list"></i> Server List</h2>
+                <div class="card-actions">
+                    <button class="btn btn-small btn-primary" onclick="addServer()">
+                        <i class="fas fa-plus"></i> Add Server
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="server-table-container">
+                    <table class="server-table">
+                        <thead>
+                            <tr>
+                                <th>Server ID</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Address</th>
+                                <th>Tablets</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="server-table-body">
+                            {{range .ClusterStatus.Servers}}
+                            <tr>
+                                <td>{{.ServerId}}</td>
+                                <td>
+                                    {{if eq .ServerId $.ClusterStatus.MasterId}}
+                                        <span class="badge badge-master">Master</span>
+                                    {{else}}
+                                        <span class="badge badge-tablet">Tablet</span>
+                                    {{end}}
+                                </td>
+                                <td>
+                                    <span class="status-badge status-{{.Status}}">
+                                        <i class="fas fa-circle"></i> {{.Status}}
+                                    </span>
+                                </td>
+                                <td>{{.Address}}</td>
+                                <td>{{.TabletCount}}</td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <button class="btn btn-small btn-info" onclick="viewServerDetails('{{.ServerId}}')">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                        {{if ne .ServerId $.ClusterStatus.MasterId}}
+                                        <button class="btn btn-small btn-warning" onclick="rebalanceServer('{{.ServerId}}')">
+                                            <i class="fas fa-balance-scale"></i>
+                                        </button>
+                                        {{end}}
+                                    </div>
+                                </td>
+                            </tr>
+                            {{else}}
+                            <tr class="empty-row">
+                                <td colspan="6" class="empty-state">
+                                    <i class="fas fa-info-circle"></i>
+                                    No servers registered yet
+                                </td>
+                            </tr>
+                            {{end}}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cluster Configuration -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-cog"></i> Configuration</h2>
+            </div>
+            <div class="card-body">
+                <div class="config-form">
+                    <div class="form-group">
+                        <label for="replication-factor">Replication Factor</label>
+                        <input type="number" id="replication-factor" value="3" min="1" max="5">
+                        <small>Number of tablet replicas</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="split-threshold">Split Threshold (MB)</label>
+                        <input type="number" id="split-threshold" value="100" min="10" max="1000">
+                        <small>Tablet size threshold for splitting</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="load-balance-interval">Load Balance Interval (s)</label>
+                        <input type="number" id="load-balance-interval" value="300" min="60" max="3600">
+                        <small>How often to check for load balancing</small>
+                    </div>
+                    <button class="btn btn-primary" onclick="updateConfiguration()">
+                        <i class="fas fa-save"></i> Update Configuration
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cluster Actions -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-tools"></i> Cluster Actions</h2>
+            </div>
+            <div class="card-body">
+                <div class="action-grid">
+                    <button class="btn btn-warning" onclick="triggerRebalance()">
+                        <i class="fas fa-balance-scale"></i>
+                        Trigger Load Balancing
+                    </button>
+                    <button class="btn btn-info" onclick="compactTables()">
+                        <i class="fas fa-compress"></i>
+                        Compact Tables
+                    </button>
+                    <button class="btn btn-secondary" onclick="backupCluster()">
+                        <i class="fas fa-archive"></i>
+                        Backup Cluster
+                    </button>
+                    <button class="btn btn-danger" onclick="shutdownCluster()">
+                        <i class="fas fa-power-off"></i>
+                        Shutdown Cluster
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Format bytes to human readable
+function formatBytes(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+// Update data size display
+document.getElementById('data-size').textContent = formatBytes({{.ClusterStatus.TotalSizeBytes}});
+
+function refreshClusterStatus() {
+    fetch('/api/cluster/status')
+    .then(response => response.json())
+    .then(data => {
+        document.getElementById('master-id').textContent = data.master_id;
+        document.getElementById('server-count').textContent = data.server_count;
+        document.getElementById('active-servers').textContent = data.active_servers;
+        document.getElementById('tablet-count').textContent = data.tablet_count;
+        document.getElementById('data-size').textContent = formatBytes(data.total_size_bytes);
+        
+        // Update server table
+        updateServerTable(data.servers);
+    })
+    .catch(error => {
+        console.error('Error refreshing cluster status:', error);
+        alert('Failed to refresh cluster status');
+    });
+}
+
+function updateServerTable(servers) {
+    const tbody = document.getElementById('server-table-body');
+    tbody.innerHTML = '';
+    
+    if (servers && servers.length > 0) {
+        servers.forEach(server => {
+            const row = tbody.insertRow();
+            const isMaster = server.server_id === '{{.ClusterStatus.MasterId}}';
+            const badge = isMaster ? 
+                '<span class="badge badge-master">Master</span>' : 
+                '<span class="badge badge-tablet">Tablet</span>';
+            
+            row.innerHTML = `
+                <td>${server.server_id}</td>
+                <td>${badge}</td>
+                <td>
+                    <span class="status-badge status-${server.status}">
+                        <i class="fas fa-circle"></i> ${server.status}
+                    </span>
+                </td>
+                <td>${server.address}</td>
+                <td>${server.tablet_count || 0}</td>
+                <td>
+                    <div class="action-buttons">
+                        <button class="btn btn-small btn-info" onclick="viewServerDetails('${server.server_id}')">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        ${!isMaster ? `<button class="btn btn-small btn-warning" onclick="rebalanceServer('${server.server_id}')">
+                            <i class="fas fa-balance-scale"></i>
+                        </button>` : ''}
+                    </div>
+                </td>
+            `;
+        });
+    } else {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="6" class="empty-state"><i class="fas fa-info-circle"></i> No servers registered yet</td></tr>';
+    }
+}
+
+function addServer() {
+    const address = prompt('Enter server address (host:port):');
+    if (address) {
+        fetch('/api/cluster/add-server', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ address: address })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Server added successfully');
+                refreshClusterStatus();
+            } else {
+                alert('Failed to add server: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error adding server: ' + error);
+        });
+    }
+}
+
+function viewServerDetails(serverId) {
+    window.location.href = `/servers?id=${serverId}`;
+}
+
+function rebalanceServer(serverId) {
+    if (confirm(`Trigger load balancing for server ${serverId}?`)) {
+        fetch('/api/admin/rebalance-server', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ server_id: serverId })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Load balancing triggered successfully');
+            } else {
+                alert('Failed to trigger load balancing: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error triggering load balancing: ' + error);
+        });
+    }
+}
+
+function triggerRebalance() {
+    if (confirm('Trigger cluster-wide load balancing?')) {
+        fetch('/api/admin/rebalance', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Cluster load balancing triggered successfully');
+            } else {
+                alert('Failed to trigger load balancing: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error triggering load balancing: ' + error);
+        });
+    }
+}
+
+function compactTables() {
+    if (confirm('Start table compaction across the cluster?')) {
+        fetch('/api/admin/compact', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Table compaction started successfully');
+            } else {
+                alert('Failed to start compaction: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error starting compaction: ' + error);
+        });
+    }
+}
+
+function backupCluster() {
+    if (confirm('Create a backup of the entire cluster?')) {
+        fetch('/api/admin/backup', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Cluster backup started successfully');
+            } else {
+                alert('Failed to start backup: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error starting backup: ' + error);
+        });
+    }
+}
+
+function shutdownCluster() {
+    if (confirm('Are you sure you want to shutdown the entire cluster? This action cannot be undone.')) {
+        fetch('/api/admin/shutdown', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Cluster shutdown initiated');
+            } else {
+                alert('Failed to shutdown cluster: ' + data.error_message);
+            }
+        })
+        .catch(error => {
+            alert('Error shutting down cluster: ' + error);
+        });
+    }
+}
+
+function updateConfiguration() {
+    const config = {
+        replication_factor: parseInt(document.getElementById('replication-factor').value),
+        split_threshold_mb: parseInt(document.getElementById('split-threshold').value),
+        load_balance_interval_seconds: parseInt(document.getElementById('load-balance-interval').value)
+    };
+    
+    fetch('/api/cluster/config', {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(config)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('Configuration updated successfully');
+        } else {
+            alert('Failed to update configuration: ' + data.error_message);
+        }
+    })
+    .catch(error => {
+        alert('Error updating configuration: ' + error);
+    });
+}
+
+// Listen for WebSocket updates
+document.addEventListener('bigtable-cluster_update', function(event) {
+    console.log('Cluster update received:', event.detail);
+    refreshClusterStatus();
+});
+</script>
+{{end}}

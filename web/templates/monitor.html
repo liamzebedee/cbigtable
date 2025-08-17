@@ -1,0 +1,596 @@
+{{template "layout.html" .}}
+
+{{define "content"}}
+<div class="monitor-view">
+    <header class="page-header">
+        <h1><i class="fas fa-chart-line"></i> Live Monitoring</h1>
+        <p class="subtitle">Real-time performance and health monitoring</p>
+        <div class="monitoring-controls">
+            <button class="btn btn-small" onclick="toggleAutoRefresh()" id="auto-refresh-btn">
+                <i class="fas fa-pause"></i> Pause Auto-refresh
+            </button>
+            <select id="refresh-interval" onchange="updateRefreshInterval()">
+                <option value="1000">1 second</option>
+                <option value="5000" selected>5 seconds</option>
+                <option value="10000">10 seconds</option>
+                <option value="30000">30 seconds</option>
+            </select>
+        </div>
+    </header>
+
+    <div class="monitoring-grid">
+        <!-- Real-time Metrics -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-tachometer-alt"></i> System Metrics</h2>
+                <div class="metric-status" id="metrics-status">
+                    <i class="fas fa-circle text-green"></i> Live
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="metrics-grid">
+                    <div class="metric-item">
+                        <span class="metric-label">QPS</span>
+                        <span class="metric-value" id="qps-value">0</span>
+                        <span class="metric-change" id="qps-change">+0%</span>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Latency (ms)</span>
+                        <span class="metric-value" id="latency-value">0</span>
+                        <span class="metric-change" id="latency-change">+0%</span>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Error Rate</span>
+                        <span class="metric-value" id="error-rate-value">0%</span>
+                        <span class="metric-change" id="error-rate-change">+0%</span>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Active Connections</span>
+                        <span class="metric-value" id="connections-value">0</span>
+                        <span class="metric-change" id="connections-change">+0%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Performance Chart -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-chart-area"></i> Performance Trends</h2>
+                <div class="chart-controls">
+                    <select id="chart-timerange" onchange="updateChartTimerange()">
+                        <option value="1m">Last 1 minute</option>
+                        <option value="5m" selected>Last 5 minutes</option>
+                        <option value="15m">Last 15 minutes</option>
+                        <option value="1h">Last 1 hour</option>
+                    </select>
+                </div>
+            </div>
+            <div class="card-body">
+                <canvas id="performanceTrendChart" width="600" height="300"></canvas>
+            </div>
+        </div>
+
+        <!-- Cluster Health -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-heartbeat"></i> Cluster Health</h2>
+            </div>
+            <div class="card-body">
+                <div class="health-indicators">
+                    <div class="health-item">
+                        <div class="health-icon">
+                            <i class="fas fa-server" id="servers-health-icon"></i>
+                        </div>
+                        <div class="health-info">
+                            <span class="health-label">Servers</span>
+                            <span class="health-value" id="servers-health">All Healthy</span>
+                        </div>
+                    </div>
+                    <div class="health-item">
+                        <div class="health-icon">
+                            <i class="fas fa-th" id="tablets-health-icon"></i>
+                        </div>
+                        <div class="health-info">
+                            <span class="health-label">Tablets</span>
+                            <span class="health-value" id="tablets-health">All Active</span>
+                        </div>
+                    </div>
+                    <div class="health-item">
+                        <div class="health-icon">
+                            <i class="fas fa-database" id="storage-health-icon"></i>
+                        </div>
+                        <div class="health-info">
+                            <span class="health-label">Storage</span>
+                            <span class="health-value" id="storage-health">Healthy</span>
+                        </div>
+                    </div>
+                    <div class="health-item">
+                        <div class="health-icon">
+                            <i class="fas fa-network-wired" id="network-health-icon"></i>
+                        </div>
+                        <div class="health-info">
+                            <span class="health-label">Network</span>
+                            <span class="health-value" id="network-health">Connected</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Resource Usage -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-microchip"></i> Resource Usage</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="resourceUsageChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- Alert Log -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-bell"></i> Alerts & Events</h2>
+                <div class="card-actions">
+                    <button class="btn btn-small" onclick="clearAlerts()">
+                        <i class="fas fa-trash"></i> Clear
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="alert-log" id="alert-log">
+                    <div class="alert-item alert-info">
+                        <i class="fas fa-info-circle"></i>
+                        <span class="alert-message">Monitoring system initialized</span>
+                        <time class="alert-time">Just now</time>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Server Load -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-weight"></i> Server Load Distribution</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="serverLoadChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- Throughput -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-exchange-alt"></i> Read/Write Throughput</h2>
+            </div>
+            <div class="card-body">
+                <canvas id="throughputChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- System Status -->
+        <div class="card">
+            <div class="card-header">
+                <h2><i class="fas fa-info-circle"></i> System Status</h2>
+            </div>
+            <div class="card-body">
+                <div class="status-list">
+                    <div class="status-item">
+                        <span class="status-label">Master Server:</span>
+                        <span class="status-value" id="master-status">Active</span>
+                        <i class="fas fa-check-circle text-green"></i>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Tablet Servers:</span>
+                        <span class="status-value" id="tablet-servers-status">3/3 Active</span>
+                        <i class="fas fa-check-circle text-green"></i>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Load Balancer:</span>
+                        <span class="status-value" id="load-balancer-status">Running</span>
+                        <i class="fas fa-check-circle text-green"></i>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Compaction:</span>
+                        <span class="status-value" id="compaction-status">Idle</span>
+                        <i class="fas fa-clock text-yellow"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Monitoring state
+let autoRefresh = true;
+let refreshInterval = 5000;
+let refreshTimer;
+let charts = {};
+
+// Initialize monitoring
+document.addEventListener('DOMContentLoaded', function() {
+    initializeCharts();
+    startMonitoring();
+});
+
+function initializeCharts() {
+    // Performance Trend Chart
+    const performanceCtx = document.getElementById('performanceTrendChart').getContext('2d');
+    charts.performance = new Chart(performanceCtx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'QPS',
+                data: [],
+                borderColor: '#3b82f6',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                tension: 0.4
+            }, {
+                label: 'Latency (ms)',
+                data: [],
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                tension: 0.4,
+                yAxisID: 'y1'
+            }]
+        },
+        options: {
+            responsive: true,
+            interaction: {
+                mode: 'index',
+                intersect: false,
+            },
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            },
+            scales: {
+                x: {
+                    display: true,
+                    title: {
+                        display: true,
+                        text: 'Time'
+                    }
+                },
+                y: {
+                    type: 'linear',
+                    display: true,
+                    position: 'left',
+                    title: {
+                        display: true,
+                        text: 'QPS'
+                    }
+                },
+                y1: {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    title: {
+                        display: true,
+                        text: 'Latency (ms)'
+                    },
+                    grid: {
+                        drawOnChartArea: false,
+                    }
+                }
+            }
+        }
+    });
+
+    // Resource Usage Chart
+    const resourceCtx = document.getElementById('resourceUsageChart').getContext('2d');
+    charts.resource = new Chart(resourceCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['CPU', 'Memory', 'Disk', 'Network'],
+            datasets: [{
+                data: [0, 0, 0, 0],
+                backgroundColor: [
+                    '#3b82f6',
+                    '#10b981',
+                    '#f59e0b',
+                    '#8b5cf6'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+
+    // Server Load Chart
+    const serverLoadCtx = document.getElementById('serverLoadChart').getContext('2d');
+    charts.serverLoad = new Chart(serverLoadCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Server-1', 'Server-2', 'Server-3'],
+            datasets: [{
+                label: 'Load %',
+                data: [0, 0, 0],
+                backgroundColor: '#4ade80'
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 100
+                }
+            }
+        }
+    });
+
+    // Throughput Chart
+    const throughputCtx = document.getElementById('throughputChart').getContext('2d');
+    charts.throughput = new Chart(throughputCtx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Reads/sec',
+                data: [],
+                borderColor: '#3b82f6',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                tension: 0.4
+            }, {
+                label: 'Writes/sec',
+                data: [],
+                borderColor: '#ef4444',
+                backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+}
+
+function startMonitoring() {
+    if (refreshTimer) {
+        clearInterval(refreshTimer);
+    }
+    
+    if (autoRefresh) {
+        refreshTimer = setInterval(updateMetrics, refreshInterval);
+        updateMetrics(); // Initial update
+    }
+}
+
+function updateMetrics() {
+    fetch('/api/monitoring/metrics')
+    .then(response => response.json())
+    .then(data => {
+        updateRealTimeMetrics(data);
+        updateCharts(data);
+        updateHealthIndicators(data);
+        updateSystemStatus(data);
+    })
+    .catch(error => {
+        console.error('Error fetching metrics:', error);
+        document.getElementById('metrics-status').innerHTML = '<i class="fas fa-circle text-red"></i> Error';
+        addAlert('Failed to fetch metrics: ' + error, 'error');
+    });
+}
+
+function updateRealTimeMetrics(data) {
+    // Update metric values
+    document.getElementById('qps-value').textContent = data.qps || 0;
+    document.getElementById('latency-value').textContent = data.avg_latency_ms || 0;
+    document.getElementById('error-rate-value').textContent = (data.error_rate || 0) + '%';
+    document.getElementById('connections-value').textContent = data.active_connections || 0;
+    
+    // Update metric changes (compared to previous values)
+    updateMetricChange('qps-change', data.qps_change);
+    updateMetricChange('latency-change', data.latency_change);
+    updateMetricChange('error-rate-change', data.error_rate_change);
+    updateMetricChange('connections-change', data.connections_change);
+    
+    // Update status
+    document.getElementById('metrics-status').innerHTML = '<i class="fas fa-circle text-green"></i> Live';
+}
+
+function updateMetricChange(elementId, change) {
+    const element = document.getElementById(elementId);
+    const value = change || 0;
+    const sign = value >= 0 ? '+' : '';
+    element.textContent = sign + value + '%';
+    
+    // Update color based on change
+    element.className = 'metric-change';
+    if (value > 0) {
+        element.classList.add('text-green');
+    } else if (value < 0) {
+        element.classList.add('text-red');
+    }
+}
+
+function updateCharts(data) {
+    const now = new Date();
+    const timeLabel = now.toLocaleTimeString();
+    
+    // Update performance chart
+    const perfChart = charts.performance;
+    perfChart.data.labels.push(timeLabel);
+    perfChart.data.datasets[0].data.push(data.qps || 0);
+    perfChart.data.datasets[1].data.push(data.avg_latency_ms || 0);
+    
+    // Keep only last 20 data points
+    if (perfChart.data.labels.length > 20) {
+        perfChart.data.labels.shift();
+        perfChart.data.datasets[0].data.shift();
+        perfChart.data.datasets[1].data.shift();
+    }
+    perfChart.update('none');
+    
+    // Update resource usage chart
+    charts.resource.data.datasets[0].data = [
+        data.cpu_usage || 0,
+        data.memory_usage || 0,
+        data.disk_usage || 0,
+        data.network_usage || 0
+    ];
+    charts.resource.update('none');
+    
+    // Update server load chart
+    if (data.server_loads) {
+        charts.serverLoad.data.datasets[0].data = data.server_loads;
+        charts.serverLoad.update('none');
+    }
+    
+    // Update throughput chart
+    const throughputChart = charts.throughput;
+    throughputChart.data.labels.push(timeLabel);
+    throughputChart.data.datasets[0].data.push(data.reads_per_second || 0);
+    throughputChart.data.datasets[1].data.push(data.writes_per_second || 0);
+    
+    // Keep only last 20 data points
+    if (throughputChart.data.labels.length > 20) {
+        throughputChart.data.labels.shift();
+        throughputChart.data.datasets[0].data.shift();
+        throughputChart.data.datasets[1].data.shift();
+    }
+    throughputChart.update('none');
+}
+
+function updateHealthIndicators(data) {
+    updateHealthItem('servers-health', 'servers-health-icon', data.servers_health);
+    updateHealthItem('tablets-health', 'tablets-health-icon', data.tablets_health);
+    updateHealthItem('storage-health', 'storage-health-icon', data.storage_health);
+    updateHealthItem('network-health', 'network-health-icon', data.network_health);
+}
+
+function updateHealthItem(valueId, iconId, health) {
+    const valueElement = document.getElementById(valueId);
+    const iconElement = document.getElementById(iconId);
+    
+    if (health && health.status) {
+        valueElement.textContent = health.message || health.status;
+        
+        // Update icon color based on status
+        iconElement.className = 'fas ' + iconElement.className.split(' ')[1];
+        if (health.status === 'healthy') {
+            iconElement.classList.add('text-green');
+        } else if (health.status === 'warning') {
+            iconElement.classList.add('text-yellow');
+        } else if (health.status === 'error') {
+            iconElement.classList.add('text-red');
+        }
+    }
+}
+
+function updateSystemStatus(data) {
+    if (data.system_status) {
+        const status = data.system_status;
+        document.getElementById('master-status').textContent = status.master || 'Unknown';
+        document.getElementById('tablet-servers-status').textContent = status.tablet_servers || 'Unknown';
+        document.getElementById('load-balancer-status').textContent = status.load_balancer || 'Unknown';
+        document.getElementById('compaction-status').textContent = status.compaction || 'Unknown';
+    }
+}
+
+function toggleAutoRefresh() {
+    autoRefresh = !autoRefresh;
+    const button = document.getElementById('auto-refresh-btn');
+    
+    if (autoRefresh) {
+        button.innerHTML = '<i class="fas fa-pause"></i> Pause Auto-refresh';
+        startMonitoring();
+    } else {
+        button.innerHTML = '<i class="fas fa-play"></i> Resume Auto-refresh';
+        if (refreshTimer) {
+            clearInterval(refreshTimer);
+            refreshTimer = null;
+        }
+        document.getElementById('metrics-status').innerHTML = '<i class="fas fa-circle text-yellow"></i> Paused';
+    }
+}
+
+function updateRefreshInterval() {
+    refreshInterval = parseInt(document.getElementById('refresh-interval').value);
+    if (autoRefresh) {
+        startMonitoring();
+    }
+}
+
+function updateChartTimerange() {
+    const timerange = document.getElementById('chart-timerange').value;
+    // In a real implementation, this would fetch historical data for the selected timerange
+    console.log('Updating chart timerange to:', timerange);
+}
+
+function addAlert(message, type = 'info') {
+    const alertLog = document.getElementById('alert-log');
+    const alertItem = document.createElement('div');
+    alertItem.className = 'alert-item alert-' + type;
+    
+    const iconMap = {
+        'info': 'info-circle',
+        'warning': 'exclamation-triangle',
+        'error': 'exclamation-circle',
+        'success': 'check-circle'
+    };
+    
+    alertItem.innerHTML = `
+        <i class="fas fa-${iconMap[type] || 'info-circle'}"></i>
+        <span class="alert-message">${message}</span>
+        <time class="alert-time">${new Date().toLocaleTimeString()}</time>
+    `;
+    
+    alertLog.prepend(alertItem);
+    
+    // Keep only last 20 alerts
+    while (alertLog.children.length > 20) {
+        alertLog.removeChild(alertLog.lastChild);
+    }
+}
+
+function clearAlerts() {
+    document.getElementById('alert-log').innerHTML = '';
+}
+
+// Listen for WebSocket updates
+document.addEventListener('bigtable-metric_update', function(event) {
+    const data = event.detail.data;
+    updateRealTimeMetrics(data);
+    updateCharts(data);
+});
+
+document.addEventListener('bigtable-alert', function(event) {
+    const alert = event.detail.data;
+    addAlert(alert.message, alert.type);
+});
+
+// Cleanup on page unload
+window.addEventListener('beforeunload', function() {
+    if (refreshTimer) {
+        clearInterval(refreshTimer);
+    }
+});
+</script>
+{{end}}

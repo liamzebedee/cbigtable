@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.Title}}</title>
+    <link href="/static/css/styles.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <i class="fas fa-database"></i>
+            <span>CryptoBigTable</span>
+        </div>
+        <ul class="nav-links">
+            <li><a href="/" class="nav-link"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="/cluster" class="nav-link"><i class="fas fa-server"></i> Cluster</a></li>
+            <li><a href="/data" class="nav-link"><i class="fas fa-table"></i> Data</a></li>
+            <li><a href="/tablets" class="nav-link"><i class="fas fa-th"></i> Tablets</a></li>
+            <li><a href="/servers" class="nav-link"><i class="fas fa-sitemap"></i> Servers</a></li>
+            <li><a href="/monitor" class="nav-link"><i class="fas fa-chart-line"></i> Monitor</a></li>
+        </ul>
+        <div class="nav-status">
+            <span id="connection-status" class="status-indicator">
+                <i class="fas fa-circle"></i> Connected
+            </span>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        {{block "content" .}}{{end}}
+    </main>
+
+    <script src="/static/js/main.js"></script>
+    <script>
+        // Initialize WebSocket connection
+        const wsUrl = `ws://${window.location.host}/ws`;
+        window.bigtableWS = new WebSocket(wsUrl);
+        
+        window.bigtableWS.onopen = function() {
+            document.getElementById('connection-status').innerHTML = '<i class="fas fa-circle text-green"></i> Connected';
+            console.log('WebSocket connected');
+        };
+        
+        window.bigtableWS.onclose = function() {
+            document.getElementById('connection-status').innerHTML = '<i class="fas fa-circle text-red"></i> Disconnected';
+            console.log('WebSocket disconnected');
+        };
+        
+        window.bigtableWS.onmessage = function(event) {
+            const message = JSON.parse(event.data);
+            console.log('WebSocket message:', message);
+            
+            // Dispatch custom events for different message types
+            const customEvent = new CustomEvent('bigtable-' + message.type, {
+                detail: message
+            });
+            document.dispatchEvent(customEvent);
+        };
+    </script>
+</body>
+</html>
